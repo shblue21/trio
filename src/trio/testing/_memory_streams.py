@@ -350,15 +350,18 @@ def memory_stream_one_way_pair() -> tuple[MemorySendStream, MemoryReceiveStream]
     send_stream = MemorySendStream()
     recv_stream = MemoryReceiveStream()
 
-    def pump_from_send_stream_to_recv_stream() -> None:
+    def close_hook() -> None:
         memory_stream_pump(send_stream, recv_stream)
+        # The pump forwards either buffered data or EOF.
+        # Calling put_eof() again is harmless.
+        recv_stream.put_eof()
 
     # await not used
-    async def async_pump_from_send_stream_to_recv_stream() -> None:  # noqa: RUF029
-        pump_from_send_stream_to_recv_stream()
+    async def send_all_hook() -> None:  # noqa: RUF029
+        memory_stream_pump(send_stream, recv_stream)
 
-    send_stream.send_all_hook = async_pump_from_send_stream_to_recv_stream
-    send_stream.close_hook = pump_from_send_stream_to_recv_stream
+    send_stream.send_all_hook = send_all_hook
+    send_stream.close_hook = close_hook
     return send_stream, recv_stream
 
 

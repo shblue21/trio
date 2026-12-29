@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from .. import _core, sleep, socket as tsocket
+from .. import _core, fail_after, sleep, socket as tsocket
 from .._core._tests.tutil import can_bind_ipv6
 from .._highlevel_generic import StapledStream, aclose_forcefully
 from .._highlevel_socket import SocketListener
@@ -599,6 +599,22 @@ async def test_memory_stream_pair() -> None:
     async with _core.open_nursery() as nursery:
         nursery.start_soon(receiver)
         nursery.start_soon(sender)
+
+
+async def test_memory_stream_pair_eof_after_buffered_data(
+    autojump_clock: MockClock,
+) -> None:
+    left, right = memory_stream_pair()
+    hook = left.send_stream.send_all_hook
+    left.send_stream.send_all_hook = None
+    await left.send_all(b"ab")
+    left.send_stream.send_all_hook = hook
+
+    with fail_after(1):
+        await left.send_eof()
+        assert await right.receive_some(1) == b"a"
+        assert await right.receive_some(1) == b"b"
+        assert await right.receive_some(1) == b""
 
 
 async def test_memory_streams_with_generic_tests() -> None:
